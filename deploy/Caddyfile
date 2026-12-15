@@ -1,0 +1,11 @@
+# Reverse proxy with automatic HTTPS (https://caddyserver.com).
+# Replace example.com with your domain, point its DNS at the server, then: caddy run --config deploy/Caddyfile
+# In .env set: TRUST_PROXY_HOPS=1, COOKIE_SECURE=true, FORCE_HTTPS=true
+
+example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000 {
+		# live updates (Server-Sent Events) must not be buffered
+		flush_interval -1
+	}
+}

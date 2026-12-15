@@ -1,0 +1,20 @@
+# systemd unit for a Linux server. Copy the project to /opt/football-platform, create .env there,
+# then: sudo cp deploy/football-platform.service /etc/systemd/system/ && sudo systemctl enable --now football-platform
+[Unit]
+Description=Zaki Streams
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=football
+WorkingDirectory=/opt/football-platform
+ExecStart=/usr/bin/python3 run.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/football-platform/instance
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

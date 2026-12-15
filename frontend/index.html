@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="crimson-navy">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zaki Streams</title>
+  <meta name="description" content="Free live football scores, fixtures, results and competitions.">
+  <meta name="color-scheme" content="dark">
+  <script src="/static/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" data-link>
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name" id="brand-name">Zaki Streams</span>
+      </a>
+
+      <nav class="main-nav" id="main-nav" aria-label="Main">
+        <a href="/" data-link data-nav="home">Home</a>
+        <a href="/live" data-link data-nav="live">Live <span class="nav-badge" id="live-badge" hidden></span></a>
+        <a href="/fixtures" data-link data-nav="fixtures">Fixtures</a>
+        <a href="/results" data-link data-nav="results">Results</a>
+        <a href="/competitions" data-link data-nav="competitions">Competitions</a>
+        <a href="/standings" data-link data-nav="standings">Standings</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="/search" data-link class="icon-btn" aria-label="Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </a>
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Theme settings" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" class="fill"/></svg>
+        </button>
+        <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="main-nav">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="status-banner" class="status-banner" role="status" hidden></div>
+  <div id="announcements" class="announcements" role="region" aria-label="Announcements" hidden></div>
+
+  <main id="main" class="container" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong id="footer-name">Zaki Streams</strong> &middot; Free to access.</p>
+      <p class="muted">Football data provided by football-data.org. Video is only ever shown from broadcasters authorised to stream a match.</p>
+      <p class="muted"><a href="/admin" data-link>Admin sign-in</a></p>
+    </div>
+  </footer>
+
+  <dialog id="theme-dialog" class="dialog" aria-labelledby="theme-title">
+    <form method="dialog">
+      <h2 id="theme-title">Theme</h2>
+      <p class="muted">Pick a colour combination. Saved on this device.</p>
+      <div class="theme-options" id="theme-options">
+        <button type="button" class="theme-option" data-theme-value="crimson-navy"><span class="swatch sw-crimson-navy"></span>Crimson &amp; navy</button>
+        <button type="button" class="theme-option" data-theme-value="scarlet-gold"><span class="swatch sw-scarlet-gold"></span>Scarlet &amp; gold</button>
+        <button type="button" class="theme-option" data-theme-value="emerald-silver"><span class="swatch sw-emerald-silver"></span>Emerald &amp; silver</button>
+        <button type="button" class="theme-option" data-theme-value="blue-bronze"><span class="swatch sw-blue-bronze"></span>Blue &amp; bronze</button>
+        <button type="button" class="theme-option" data-theme-value="yellow-black"><span class="swatch sw-yellow-black"></span>Yellow &amp; black</button>
+      </div>
+      <div class="dialog-actions"><button class="btn" value="close">Done</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
