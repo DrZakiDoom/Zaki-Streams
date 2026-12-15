@@ -99,13 +99,11 @@ class Config:
         db_path = e("DATABASE_PATH") or "instance/football.db"
         if not os.path.isabs(db_path):
             db_path = str(BASE_DIR / db_path)
-        featured = tuple(c.strip().upper() for c in (e("FEATURED_COMPETITIONS") or "").split(",") if c.strip())
         cfg = cls(
             website_name=e("WEBSITE_NAME") or cls.website_name,
             api_key=(e("FOOTBALL_DATA_API_KEY") or "").strip(),
             api_base_url=(e("FOOTBALL_DATA_BASE_URL") or cls.api_base_url).rstrip("/"),
             rate_limit_per_minute=max(1, _int(e("API_RATE_LIMIT_PER_MINUTE"), 10)),
-            featured_competitions=featured or cls.featured_competitions,
             enable_scheduler=_bool(e("ENABLE_SCHEDULER"), True),
             live_poll_seconds=max(15, _int(e("LIVE_POLL_SECONDS"), 30)),
             idle_poll_seconds=max(60, _int(e("IDLE_POLL_SECONDS"), 300)),
