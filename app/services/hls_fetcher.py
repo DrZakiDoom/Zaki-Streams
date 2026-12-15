@@ -8,8 +8,10 @@ import importlib
 import io
 import ipaddress
 import logging
+import os
 import re
 import secrets
+import sys
 import threading
 import time
 import unicodedata
@@ -173,8 +175,8 @@ class HlsSessionStore:
             self._items.pop(k, None)
 
 
-def fetch_m3u8_headless(page_url: str, wait: int = 20) -> dict:
-    """Run m3u8_fetcher headlessly and return the best captured .m3u8 info."""
+def fetch_m3u8_headless(page_url: str, wait: int = 20, allow_captcha_gui: bool = True) -> dict:
+    """Run m3u8_fetcher headlessly; if a CAPTCHA appears on a desktop, open a visible window for the user to solve it."""
     clean_url = _validate_http_url(page_url)
 
     sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
@@ -185,17 +187,20 @@ def fetch_m3u8_headless(page_url: str, wait: int = 20) -> dict:
         wait=max(5, min(int(wait), 45)),
         first=True,
         allow_popups=False,
-        no_gui=True,
-        captcha_timeout=0,
+        no_gui=not allow_captcha_gui,
+        captcha_timeout=180,
         profile=m3u8_fetcher.PROFILE_DIR,
     )
     sniffer = m3u8_fetcher.Sniffer()
+    has_display = sys.platform == "win32" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     with _fetch_lock, contextlib.redirect_stdout(io.StringIO()):
         with sync_playwright() as p:
             outcome = m3u8_fetcher.run_session(p, args, sniffer, headless=True, solve_captcha=False)
+            if outcome == "captcha" and allow_captcha_gui and has_display:
+                outcome = m3u8_fetcher.run_session(p, args, sniffer, headless=False, solve_captcha=True)
 
     if outcome == "captcha":
-        return {"ok": False, "error": "The source page showed a CAPTCHA and cannot be fetched headlessly."}
+        return {"ok": False, "error": "The source page showed a CAPTCHA that was not solved in time."}
 
     order = {"request": 0, "content-type": 1, "embedded": 2}
     results = sorted(sniffer.found.values(), key=lambda v: order.get(v["source"], 9))
