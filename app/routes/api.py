@@ -167,6 +167,8 @@ def match_details(match_id: int):
     supplement.on_view(match_id)  # ESPN fills what football-data.org's plan leaves out
     ext()["highlights"].on_view(dict(row))  # official YouTube highlights for finished matches
     details = queries.get_match_details(conn, match_id)
+    if details is None:
+        return jsonify(error="Match not found"), 404
     return jsonify(**details, details_supported=sync.details_supported,
                    supplement_enabled=supplement.enabled,
                    highlights=highlights_mod.list_for_match(conn, match_id), meta=meta())
