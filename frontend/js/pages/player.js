@@ -193,8 +193,23 @@ function buildVideoShell(stage, label, extraAttr = "") {
   }
 
   function toggleFullscreen() {
-    if (document.fullscreenElement === shell) document.exitFullscreen().catch(() => {});
-    else shell.requestFullscreen().catch(() => {});
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl === shell) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document).catch(() => {});
+      return;
+    }
+    const req = shell.requestFullscreen || shell.webkitRequestFullscreen;
+    if (req) {
+      try {
+        Promise.resolve(req.call(shell, { navigationUI: "hide" })).catch(() => {
+          Promise.resolve(req.call(shell)).catch(() => {});
+        });
+      } catch {
+        Promise.resolve(req.call(shell)).catch(() => {});
+      }
+    } else if (video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen();
+    }
   }
 
   playBtn.addEventListener("click", togglePlay);
