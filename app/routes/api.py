@@ -109,7 +109,7 @@ def home():
             "upcoming": queries.list_matches(conn, group="upcoming", start=now, limit=8),
             "recent": queries.list_matches(conn, group="results", limit=8, descending=True),
             "competitions": [c for c in queries.list_competitions(conn, site.featured(conn, cfg))
-                             if c["featured"]][:10],
+                             if c["featured"]][:12],
         }
         cache.set("api:home", cached, 10)
     return jsonify(**cached, meta=meta())

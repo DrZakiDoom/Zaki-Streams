@@ -1,6 +1,4 @@
 # Secrets: never commit
-.env
-.env.*
 !.env.example
 
 # Local data
@@ -21,3 +19,5 @@ zaki-streams-code.zip
 
 # Playwright browser profile for m3u8_fetcher
 .m3u8_profile/
+config.bat
+node_modules

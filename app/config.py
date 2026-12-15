@@ -55,7 +55,7 @@ class Config:
     api_key: str = ""
     api_base_url: str = "https://api.football-data.org/v4"
     rate_limit_per_minute: int = 10
-    featured_competitions: tuple[str, ...] = ("PL", "PD", "BL1", "SA", "FL1", "CL", "DED", "PPL", "ELC", "BSA", "EC", "WC", "KSA")
+    featured_competitions: tuple[str, ...] = ("PL", "PD", "BL1", "SA", "FL1", "CL", "CDR", "DED", "PPL", "ELC", "BSA", "EC", "WC", "KSA")
     enable_scheduler: bool = True
     live_poll_seconds: int = 30
     idle_poll_seconds: int = 300
@@ -73,6 +73,8 @@ class Config:
     espn_live_seconds: int = 60
     # YouTube highlights from official channels' public feeds
     highlights_enabled: bool = True
+    seed_competitions: bool = True      # list CL / Copa del Rey even with no matches in the window
+    highlight_country: str = "PK"       # only store highlights YouTube allows in this country
     # video (Phase 7)
     playback_token_seconds: int = 300
     country_header: str = ""            # e.g. CF-IPCountry when behind Cloudflare
@@ -120,6 +122,7 @@ class Config:
             espn_base_url=(e("ESPN_BASE_URL") or cls.espn_base_url).rstrip("/"),
             espn_live_seconds=max(30, _int(e("ESPN_LIVE_SECONDS"), 60)),
             highlights_enabled=_bool(e("YOUTUBE_HIGHLIGHTS"), True),
+            highlight_country=(e("HIGHLIGHT_COUNTRY") or cls.highlight_country).strip().upper(),
             playback_token_seconds=min(max(30, _int(e("PLAYBACK_TOKEN_SECONDS"), 300)), 3600),
             country_header=(e("COUNTRY_HEADER") or "").strip(),
             stream_check_seconds=max(30, _int(e("STREAM_CHECK_SECONDS"), 120)),

@@ -258,7 +258,7 @@ def make_app(client=None, prober=None, espn_client=None, highlight_opener=None, 
     fd, path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     os.unlink(path)
-    settings = {"database_path": path, "api_key": "test", "enable_scheduler": False,
+    settings = {"database_path": path, "api_key": "test", "enable_scheduler": False, "seed_competitions": False,
                 "highlights_enabled": highlight_opener is not None, **overrides}
     cfg = Config.from_env(env_file=None, **settings)
     # never the network in tests

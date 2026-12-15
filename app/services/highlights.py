@@ -10,7 +10,9 @@ A video is linked to a match only when all of these hold:
   * it was published after kick-off and within 3 days;
   * the title says it's a highlights video (highlights / resumen / résumé ...);
   * both team names appear in the title;
-  * if the title shows a score, it is the match's score.
+  * if the title shows a score, it is the match's score;
+  * YouTube allows the video in HIGHLIGHT_COUNTRY (default PK), going by the
+    available-countries list on the video's watch page.
 Embedding is done by YouTube's own player (youtube-nocookie.com), so the uploader's
 embedding and country settings always apply; we never work around them.
 """
@@ -32,6 +34,17 @@ from ..db import connect, to_utc_string, utc_now
 log = logging.getLogger(__name__)
 
 FEED_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
+WATCH_URL = "https://www.youtube.com/watch?v={}&hl=en"
+AVAILABLE_RE = re.compile(r'"availableCountries":\[([^\]]*)\]')
+PLAYABILITY_RE = re.compile(r'"playabilityStatus":\{"status":"([A-Z_]+)"')
+
+
+def available_countries(html: str) -> set[str] | None:
+    """Countries YouTube lists for a video on its watch page; None if the page has no list."""
+    m = AVAILABLE_RE.search(html)
+    if not m:
+        return None
+    return set(re.findall(r'"([A-Z]{2})"', m.group(1)))
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
 
 # Official channels, checked 2026-12-15 (handle -> channel id). Order = preference when several match.
@@ -57,6 +70,7 @@ COMPETITION_CHANNELS = {
     "DED": ["skysports", "cbsgolazo"],
     "PPL": ["skysports", "cbsgolazo"],
     "CL": ["cbsgolazo", "skysports"],
+    "CDR": ["cbsgolazo", "skysports"],
     "EL": ["cbsgolazo", "skysports"],
     "EC": ["skysports", "cbsgolazo"],
     "WC": ["fifa", "skysports"],
@@ -212,6 +226,38 @@ class HighlightService:
         self.cache.set(cache_key, entries, self.FEED_TTL)
         return entries
 
+    def available_in_region(self, video_id: str) -> bool | None:
+        """Whether YouTube allows the video in config.highlight_country.
+        True/False from the video's available-countries list (or, without one, whether it plays);
+        None when the page can't be fetched, so the video is checked again next run."""
+        country = (getattr(self.config, "highlight_country", "") or "").upper()
+        if not country:
+            return True
+        cache_key = f"yt:region:{country}:{video_id}"
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return cached
+        req = urllib.request.Request(WATCH_URL.format(video_id),
+                                     headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
+        try:
+            with self._opener(req, timeout=15) as resp:
+                html = resp.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            log.warning("YouTube region check for %s failed: %s", video_id, exc)
+            return None
+        countries = available_countries(html)
+        if countries is not None:
+            allowed = country in countries
+        else:
+            status = PLAYABILITY_RE.search(html)
+            if not status:
+                return None  # not a page we understand: try again later
+            allowed = status.group(1) == "OK"
+        self.cache.set(cache_key, allowed, 86400)
+        if not allowed:
+            log.info("Skipping highlight %s: not available in %s", video_id, country)
+        return allowed
+
     def _candidates(self, conn, match_id: int | None = None):
         sql = """SELECT m.match_id, m.kickoff_time, m.home_score, m.away_score, c.competition_code,
                         h.team_name AS home_name, h.short_name AS home_short,
@@ -257,6 +303,8 @@ class HighlightService:
                     if published is None or not (kickoff < published < kickoff + self.WINDOW):
                         continue
                     if not title_matches(v["title"], m, league_channel=key in LEAGUE_CHANNELS):
+                        continue
+                    if not self.available_in_region(v["video_id"]):
                         continue
                     cur = conn.execute(
                         """INSERT OR IGNORE INTO match_highlights

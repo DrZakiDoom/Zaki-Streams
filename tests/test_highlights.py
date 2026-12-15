@@ -59,13 +59,19 @@ class TitleTests(unittest.TestCase):
 class FakeOpener:
     """Serves TEST DATA feeds by channel id; counts requests."""
 
-    def __init__(self, feeds):
+    def __init__(self, feeds, regions=None):
         self.feeds = feeds  # channel key -> list of (video_id, title, published)
+        self.regions = regions or {}  # video id -> countries it's available in (default: PK and US)
         self.calls = []
 
     def __call__(self, req, timeout=None):
         url = req.full_url
         self.calls.append(url)
+        if "/watch?v=" in url:
+            vid = url.split("v=", 1)[1].split("&")[0]
+            countries = ",".join(f'"{c}"' for c in self.regions.get(vid, ["PK", "US"]))
+            return io.BytesIO(('{"playabilityStatus":{"status":"OK"},'
+                               f'"availableCountries":[{countries}]}}').encode())
         for key, (_, cid) in CHANNELS.items():
             if url.endswith(cid):
                 return io.BytesIO(youtube_feed(self.feeds.get(key, [])))
@@ -112,6 +118,15 @@ class FlowTests(unittest.TestCase):
         calls = len(self.opener.calls)
         self.details(self.done_id)
         self.assertEqual(len(self.opener.calls), calls)
+
+    def test_video_not_available_in_pakistan_is_skipped(self):
+        self.opener.regions["BBBBBBBBBB1"] = ["US", "PR"]
+        hl = self.details(self.done_id)["highlights"]
+        self.assertEqual([h["video_id"] for h in hl], ["AAAAAAAAAA2"])
+
+    def test_available_countries_parsing(self):
+        self.assertEqual(highlights.available_countries('x"availableCountries":["PK","US"]y'), {"PK", "US"})
+        self.assertIsNone(highlights.available_countries("no list here"))
 
     def test_live_match_is_not_searched(self):
         self.assertEqual(self.details(self.live_id)["highlights"], [])
