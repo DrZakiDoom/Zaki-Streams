@@ -4,13 +4,14 @@ A free-to-access football site: live scores, fixtures, results and competitions 
 [football-data.org](https://www.football-data.org), and video only from broadcasters
 authorised to stream a match.
 
-Stack: **Python 3.12 + Flask**, **SQLite**, and a **vanilla JavaScript** single-page frontend
-(ES modules, no build step). Two small dependencies (Flask, Waitress), so it runs on free-tier hosts.
+Stack: **Python 3.12 + Flask**, **SQLite**, **Playwright** (headless `.m3u8` stream fetcher), and a **vanilla JavaScript** single-page frontend
+(ES modules, no build step, bundled `hls.js` for browser HLS playback).
 
 ## Quick start
 
 ```powershell
 python -m pip install -r requirements.txt
+python -m playwright install chromium
 Copy-Item .env.example .env      # then set FOOTBALL_DATA_API_KEY and SECRET_KEY in .env
 python manage.py create-admin     # first administrator (asks for the password)
 python run.py                     # http://127.0.0.1:5000  (Waitress; --dev for Flask's server)
@@ -34,7 +35,6 @@ python -m unittest discover -s tests -t .
 |---|---|---|
 | `FOOTBALL_DATA_API_KEY` | (empty) | football-data.org token, sent as `X-Auth-Token`. Never sent to the browser. |
 | `API_RATE_LIMIT_PER_MINUTE` | `10` | Local request budget. Free tier = 10/min. |
-| `FEATURED_COMPETITIONS` | the 12 free-plan codes | Competition codes shown as featured (admins can change this). |
 | `LIVE_POLL_SECONDS` | `30` | Refresh interval while a match is live or about to start. |
 | `IDLE_POLL_SECONDS` | `300` | Refresh interval otherwise. |
 | `FIXTURE_SYNC_HOURS` | `6` | How often the fixture window is re-synced. |
@@ -70,14 +70,18 @@ app/
   scheduler.py         background jobs (fixtures, live scores, cleanup)
   services/
     football_api.py    football-data.org client: rate limit, retries, error kinds
+    espn.py            ESPN public API: match details, overdue results, Saudi Pro League (`KSA`) schedule
+    hls_fetcher.py     headless `.m3u8` stream fetcher, `808fubo30.com` auto-discovery, local HLS proxy
     sync.py            API -> database mapping, sync logs, API health state
     queries.py         read queries for the public API
   routes/
     api.py             JSON API (/api/...)
     web.py             serves the SPA for every page URL
 frontend/
-  index.html, css/app.css (5 colour themes; default crimson #8F0B0B and navy #03033b), js/ (router, components, pages/)
+  index.html, css/app.css (5 colour themes; default crimson #8F0B0B and navy #03033b),
+  js/ (router, components, pages/, vendor/hls.min.js)
 tests/                 unittest suite (fake API client, temporary DBs)
+m3u8_fetcher.py        standalone Playwright `.m3u8` sniffer CLI
 run.py                 entry point
 ```
 
@@ -99,6 +103,9 @@ run.py                 entry point
 | `GET /api/search?q=` | teams, competitions, matches |
 | `GET /api/matches/<id>/stream` | authorised sources this visitor may watch (never URLs) |
 | `POST /api/matches/<id>/stream/token` | short-lived signed playback link |
+| `POST /api/matches/<id>/fetch-m3u8` | auto-discover or headlessly fetch `.m3u8` from a stream page URL and return a local proxy URL |
+| `GET /api/hls/<stream_key>/index.m3u8` | local HLS playlist proxy (rewrites segment URIs and sends captured headers) |
+| `GET /api/hls/<stream_key>/seg` | local HLS segment/sub-playlist proxy |
 | `GET /api/play/<token>` | re-checks access, then redirects to the broadcaster |
 | `GET /api/announcements` | active site announcements |
 | `/api/admin/...` | admin API: sign-in required, CSRF header on changes |
