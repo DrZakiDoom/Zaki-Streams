@@ -99,6 +99,27 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
 
 
+class SeededCompetitionTests(unittest.TestCase):
+    def test_champions_league_and_copa_del_rey_listed_without_matches(self):
+        app, path = make_app(FakeClient({"matches": []}), seed_competitions=True)
+        try:
+            comps = app.test_client().get("/api/competitions").get_json()["competitions"]
+            by_code = {c["code"]: c for c in comps}
+            self.assertEqual(by_code["CL"]["name"], "UEFA Champions League")
+            self.assertEqual(by_code["CDR"]["name"], "Copa del Rey")
+            self.assertTrue(by_code["CL"]["featured"] and by_code["CDR"]["featured"])
+            # starting again doesn't duplicate them
+            make_app.__globals__["create_app"](app.config["APP_CONFIG"], client=FakeClient({"matches": []}))
+            conn = connect(path)
+            try:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM competitions WHERE competition_code IN ('CL','CDR')")
+                                 .fetchone()[0], 2)
+            finally:
+                conn.close()
+        finally:
+            cleanup_db(path)
+
+
 class DatabaseDownTests(unittest.TestCase):
     def test_service_unavailable_when_db_fails(self):
         from app import create_app

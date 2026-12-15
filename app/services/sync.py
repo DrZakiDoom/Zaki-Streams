@@ -119,6 +119,26 @@ def upsert_competition(conn, comp: dict, area: dict | None, season, now: str) ->
     return row[0]
 
 
+# Competitions listed even before any of their matches fall inside the sync window
+# (the Champions League has weeks without matches). football-data.org ids.
+SEED_COMPETITIONS = (
+    ({"id": 2001, "code": "CL", "name": "UEFA Champions League",
+      "emblem": "https://crests.football-data.org/CL.png", "type": "CUP"}, {"name": "Europe"}),
+)
+
+
+def seed_competitions(conn, now: str) -> None:
+    """Make sure the always-listed competitions exist (ESPN-only ones included)."""
+    from .espn import ESPN_SCHEDULE_LEAGUES
+    seeds = list(SEED_COMPETITIONS) + [
+        ({"id": m["id"], "code": code, "name": m["name"], "emblem": m["logo"], "type": m["type"]},
+         {"name": m["country"]}) for code, m in ESPN_SCHEDULE_LEAGUES.items()]
+    for comp, area in seeds:
+        if not conn.execute("SELECT 1 FROM competitions WHERE external_competition_id = ?", (comp["id"],)).fetchone():
+            upsert_competition(conn, comp, area, None, now)
+    conn.commit()
+
+
 def upsert_team(conn, team: dict, now: str) -> int | None:
     # Knock-out fixtures can have undecided teams (id/name null): keep them NULL.
     if not isinstance(team.get("id"), int) or not team.get("name"):

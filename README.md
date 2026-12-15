@@ -44,6 +44,7 @@ python -m unittest discover -s tests -t .
 | `ESPN_DETAILS` | `on` | Fill lineups, events, stats and commentary from ESPN's unofficial public API. |
 | `ESPN_LIVE_SECONDS` | `60` | How often a live match that someone has open is refreshed from ESPN (min 30). |
 | `YOUTUBE_HIGHLIGHTS` | `on` | Look for highlight videos of finished matches on official YouTube channels. |
+| `HIGHLIGHT_COUNTRY` | `PK` | Only store highlight videos YouTube allows in this country (from the video's available-countries list). Empty = no check. |
 | `DETAIL_REQUESTS_PER_RUN` | `3` | Max match-detail requests per scheduler run (protects the rate limit). |
 | `STANDINGS_PER_RUN` | `2` | Max competitions whose table + scorers are fetched per run (2 requests each). |
 | `STANDINGS_VERIFY_HOURS` | `12` | Re-check a table this often even when no match has finished. |
@@ -70,7 +71,7 @@ app/
   scheduler.py         background jobs (fixtures, live scores, cleanup)
   services/
     football_api.py    football-data.org client: rate limit, retries, error kinds
-    espn.py            ESPN public API: match details, overdue results, Saudi Pro League (`KSA`) schedule
+    espn.py            ESPN public API: match details, overdue results, Saudi Pro League (`KSA`) and Copa del Rey (`CDR`) schedules
     hls_fetcher.py     headless `.m3u8` stream fetcher, `808fubo30.com` auto-discovery, local HLS proxy
     sync.py            API -> database mapping, sync logs, API health state
     queries.py         read queries for the public API

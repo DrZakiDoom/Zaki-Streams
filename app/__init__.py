@@ -10,13 +10,13 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import security
 from .cache import TTLCache
 from .config import FRONTEND_DIR, Config
-from .db import connect, init_db
+from .db import connect, init_db, utc_now
 from .events import EventBroker
 from .services import hls_fetcher, streams
 from .services.espn import EspnClient, SupplementService
 from .services.highlights import HighlightService
 from .services.football_api import FootballDataClient
-from .services.sync import SyncService
+from .services.sync import SyncService, seed_competitions
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +62,12 @@ def create_app(config: Config | None = None, client: FootballDataClient | None =
     db_ok = True
     try:
         init_db(config.database_path)
+        if config.seed_competitions:
+            conn = connect(config.database_path)
+            try:
+                seed_competitions(conn, utc_now())
+            finally:
+                conn.close()
     except Exception:
         log.exception("Database initialisation failed - API will report service unavailable")
         db_ok = False
