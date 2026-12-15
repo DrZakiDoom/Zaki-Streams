@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import difflib
+import importlib
 import io
 import ipaddress
 import logging
@@ -60,7 +61,7 @@ def fetch_808fubo_links() -> list[str]:
         if _index_cache["links"] and now - _index_cache["at"] < _INDEX_CACHE_TTL:
             return list(_index_cache["links"])
 
-    from playwright.sync_api import sync_playwright
+    sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
     urls: list[str] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -176,7 +177,7 @@ def fetch_m3u8_headless(page_url: str, wait: int = 20) -> dict:
     """Run m3u8_fetcher headlessly and return the best captured .m3u8 info."""
     clean_url = _validate_http_url(page_url)
 
-    from playwright.sync_api import sync_playwright
+    sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
     import m3u8_fetcher
 
     args = SimpleNamespace(
