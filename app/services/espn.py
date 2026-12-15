@@ -46,7 +46,7 @@ PROVIDER = "espn"
 LEAGUES = {
     "PL": "eng.1", "ELC": "eng.2", "PD": "esp.1", "BL1": "ger.1", "SA": "ita.1", "FL1": "fra.1",
     "DED": "ned.1", "PPL": "por.1", "BSA": "bra.1", "CL": "uefa.champions", "EL": "uefa.europa",
-    "EC": "uefa.euro", "WC": "fifa.world", "KSA": "ksa.1",
+    "EC": "uefa.euro", "WC": "fifa.world", "KSA": "ksa.1", "CDR": "esp.copa_del_rey",
 }
 
 # Competitions not covered by football-data.org's free plan: fixtures and scores come from ESPN.
@@ -59,6 +59,14 @@ ESPN_SCHEDULE_LEAGUES = {
         "country": "Saudi Arabia",
         "logo": "https://a.espncdn.com/i/leaguelogos/soccer/500/2488.png",
         "type": "LEAGUE",
+    },
+    "CDR": {
+        "slug": "esp.copa_del_rey",
+        "id": -3951,
+        "name": "Copa del Rey",
+        "country": "Spain",
+        "logo": "https://a.espncdn.com/i/leaguelogos/soccer/500/3951.png",
+        "type": "CUP",
     },
 }
 
