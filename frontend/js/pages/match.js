@@ -91,14 +91,8 @@ export default async function match(ctx) {
       if (playerFor !== phase) {
         unmountPlayer();
         playerFor = phase;
-        if (m.status_group === "live" || m.status === "COMPLETED") {
-          panelEl.innerHTML = '<div class="player-placeholder"><div><h3>Checking authorised streams…</h3></div></div>';
-          stopPlayer = await mountPlayer(panelEl, m);
-        } else {
-          panelEl.innerHTML = String(streamPlaceholder(m));
-        }
-      } else if (m.status === "SCHEDULED") {
-        panelEl.innerHTML = String(streamPlaceholder(m));
+        panelEl.innerHTML = '<div class="player-placeholder"><div><h3>Loading stream player…</h3></div></div>';
+        stopPlayer = await mountPlayer(panelEl, m);
       }
       return m;
     }

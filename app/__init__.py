@@ -12,7 +12,7 @@ from .cache import TTLCache
 from .config import FRONTEND_DIR, Config
 from .db import connect, init_db
 from .events import EventBroker
-from .services import streams
+from .services import hls_fetcher, streams
 from .services.espn import EspnClient, SupplementService
 from .services.highlights import HighlightService
 from .services.football_api import FootballDataClient
@@ -78,6 +78,9 @@ def create_app(config: Config | None = None, client: FootballDataClient | None =
         "prober": prober or streams.probe,
         "login_guard": security.LoginGuard(),
         "public_limiter": security.SlidingWindowLimiter(config.public_rate_limit_per_minute),
+        "hls_sessions": hls_fetcher.HlsSessionStore(),
+        "hls_fetcher": hls_fetcher.fetch_m3u8_headless,
+        "hls_finder": hls_fetcher.find_808fubo_match_url,
         "scheduler_running": False,
     }
 

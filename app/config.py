@@ -55,7 +55,7 @@ class Config:
     api_key: str = ""
     api_base_url: str = "https://api.football-data.org/v4"
     rate_limit_per_minute: int = 10
-    featured_competitions: tuple[str, ...] = ("PL", "PD", "BL1", "SA", "FL1", "CL", "DED", "PPL", "ELC", "BSA", "EC", "WC")
+    featured_competitions: tuple[str, ...] = ("PL", "PD", "BL1", "SA", "FL1", "CL", "DED", "PPL", "ELC", "BSA", "EC", "WC", "KSA")
     enable_scheduler: bool = True
     live_poll_seconds: int = 30
     idle_poll_seconds: int = 300

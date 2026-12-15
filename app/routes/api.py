@@ -10,7 +10,7 @@ from flask import Blueprint, Response, current_app, g, jsonify, redirect, reques
 from ..config import LIVE_STATUSES
 from ..db import connect, to_utc_string, utc_now
 from ..services import highlights as highlights_mod
-from ..services import queries, site, streams
+from ..services import hls_fetcher, queries, site, streams
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -132,8 +132,10 @@ def matches():
 
     if start and end:
         # FETCH_FIXTURES(date): pull from the API if this range isn't synced yet.
-        ext()["sync"].ensure_range(start.astimezone(timezone.utc).date(),
-                                   (end - timedelta(seconds=1)).astimezone(timezone.utc).date())
+        date_from = start.astimezone(timezone.utc).date()
+        date_to = (end - timedelta(seconds=1)).astimezone(timezone.utc).date()
+        ext()["sync"].ensure_range(date_from, date_to)
+        ext()["supplement"].ensure_range(date_from, date_to)
 
     result = queries.list_matches(
         get_db(), group=group,
@@ -320,6 +322,80 @@ def live_stream():
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",  # disable proxy buffering (nginx)
     })
+
+
+@bp.post("/matches/<int:match_id>/fetch-m3u8")
+def fetch_match_m3u8(match_id: int):
+    """Run headless m3u8_fetcher on a pasted or auto-discovered stream page URL."""
+    row = get_db().execute(
+        """SELECT m.match_id, ht.team_name AS home_name, ht.short_name AS home_short,
+                  at.team_name AS away_name, at.short_name AS away_short
+           FROM matches m
+           LEFT JOIN teams ht ON ht.team_id = m.home_team_id
+           LEFT JOIN teams at ON at.team_id = m.away_team_id
+           WHERE m.match_id = ?""",
+        (match_id,),
+    ).fetchone()
+    if row is None:
+        return jsonify(error="Match not found"), 404
+    body = request.get_json(silent=True) or {}
+    page_url = (body.get("url") or "").strip()
+    auto = bool(body.get("auto")) or not page_url
+    if auto and not page_url:
+        try:
+            page_url = ext()["hls_finder"](
+                row["home_name"] or "", row["away_name"] or "",
+                row["home_short"], row["away_short"],
+            ) or ""
+        except Exception as exc:
+            return jsonify(ok=False, auto_failed=True, error=f"Auto-search failed: {exc}"), 502
+        if not page_url:
+            return jsonify(
+                ok=False,
+                auto_failed=True,
+                error="Could not automatically find a stream link for this match. Please paste a link manually.",
+            ), 404
+    fetcher = ext()["hls_fetcher"]
+    try:
+        result = fetcher(page_url)
+    except ValueError as exc:
+        raise BadRequest(str(exc))
+    except Exception as exc:
+        return jsonify(error=f"Failed to fetch stream: {exc}"), 502
+    if not result.get("ok"):
+        return jsonify(
+            ok=False,
+            auto_failed=auto,
+            page_url=page_url,
+            error=result.get("error") or "No .m3u8 stream found",
+        ), 422
+    key = ext()["hls_sessions"].put(result["info"])
+    return jsonify(
+        ok=True,
+        proxy_url=f"/api/hls/{key}/index.m3u8",
+        stream_url=result["info"]["url"],
+        page_url=page_url,
+        status=result.get("status", ""),
+    )
+
+
+@bp.get("/hls/<stream_key>/index.m3u8")
+@bp.get("/hls/<stream_key>/seg")
+def hls_proxy(stream_key: str):
+    """Proxy an extracted HLS playlist or segment with its captured Referer/Origin/User-Agent."""
+    session_info = ext()["hls_sessions"].get(stream_key)
+    if session_info is None:
+        return jsonify(error="HLS session expired or not found"), 404
+    encoded_u = request.args.get("u") if request.path.endswith("/seg") else None
+    if request.path.endswith("/seg") and not encoded_u:
+        raise BadRequest("Missing segment parameter")
+    try:
+        data, ctype, status = hls_fetcher.fetch_proxied(session_info, stream_key, encoded_u)
+    except ValueError as exc:
+        raise BadRequest(str(exc))
+    except Exception as exc:
+        return jsonify(error=f"Upstream stream error: {exc}"), 502
+    return Response(data, status=status, mimetype=ctype, headers={"Cache-Control": "no-store"})
 
 
 @bp.route("/<path:_unknown>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

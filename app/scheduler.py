@@ -38,6 +38,8 @@ class Scheduler(threading.Thread):
         self.supplement = supplement  # ESPN details for matches being viewed
         self.next_supplement = clock() + 30
         self.next_overdue = clock() + 20
+        self.next_espn_schedule = clock()
+        self.next_espn_live = clock() + 30
         self.highlights = highlights  # YouTube highlights for recently finished matches
         self.next_highlights = clock() + 60
         self.config = sync.config
@@ -111,6 +113,24 @@ class Scheduler(threading.Thread):
             except Exception:
                 log.exception("Overdue result check failed")
             self.next_overdue = self._clock() + 600
+        if self.supplement is not None and self.supplement.enabled:
+            if now >= self.next_espn_schedule:
+                try:
+                    self.supplement.sync_schedule_window()
+                    self.next_espn_schedule = now + self.config.fixture_sync_hours * 3600
+                    self.next_espn_live = now + self.config.live_poll_seconds
+                except Exception:
+                    log.exception("ESPN schedule sync failed")
+                    self.next_espn_schedule = now + 300
+            elif now >= self.next_espn_live:
+                try:
+                    self.supplement.sync_schedule_today()
+                except Exception:
+                    log.exception("ESPN live schedule sync failed")
+                fast = self.sync.needs_fast_polling()
+                self.next_espn_live = self._clock() + (
+                    self.config.live_poll_seconds if fast else self.config.idle_poll_seconds
+                )
         if self.highlights is not None and self.highlights.enabled and now >= self.next_highlights:
             try:
                 self.highlights.find()

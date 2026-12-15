@@ -335,5 +335,37 @@ class ClientTests(unittest.TestCase):
             c.scoreboard("eng.1", date(2026, 12, 13))
 
 
+class SaudiScheduleTests(unittest.TestCase):
+    def test_sync_saudi_pro_league_schedule(self):
+        today = datetime.now(timezone.utc).date()
+        kickoff = datetime(today.year, today.month, today.day, 17, 0, tzinfo=timezone.utc)
+        ev = espn_event(401900851, kickoff, (21964, "Al Hazem"), (22022, "Al Qadsiah"))
+        ev["competitions"][0]["status"] = {"displayClock": "17'", "type": {"name": "STATUS_FIRST_HALF", "state": "in"}}
+        ev["competitions"][0]["competitors"][0]["score"] = "0"
+        ev["competitions"][0]["competitors"][1]["score"] = "2"
+
+        app, db_path = make_app(client=FakeClient(sample_payload()), espn_client=FakeEspnClient(scoreboards={
+            ("ksa.1", today.isoformat()): [ev],
+        }))
+        try:
+            sup = app.extensions["football"]["supplement"]
+            changed = sup.sync_schedule_window(days_back=0, days_ahead=0)
+            self.assertEqual(changed, 1)
+            client = app.test_client()
+            comps = client.get("/api/competitions").get_json()["competitions"]
+            ksa = next((c for c in comps if c["code"] == "KSA"), None)
+            self.assertIsNotNone(ksa)
+            self.assertEqual(ksa["name"], "Saudi Pro League")
+            self.assertTrue(ksa["featured"])
+            matches = client.get(f"/api/matches?competition={ksa['id']}").get_json()["matches"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["status"], "LIVE")
+            self.assertEqual(matches[0]["score"]["home"], 0)
+            self.assertEqual(matches[0]["score"]["away"], 2)
+            self.assertEqual(matches[0]["minute"], 17)
+        finally:
+            cleanup_db(db_path)
+
+
 if __name__ == "__main__":
     unittest.main()

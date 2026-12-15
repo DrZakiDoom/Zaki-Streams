@@ -46,8 +46,121 @@ PROVIDER = "espn"
 LEAGUES = {
     "PL": "eng.1", "ELC": "eng.2", "PD": "esp.1", "BL1": "ger.1", "SA": "ita.1", "FL1": "fra.1",
     "DED": "ned.1", "PPL": "por.1", "BSA": "bra.1", "CL": "uefa.champions", "EL": "uefa.europa",
-    "EC": "uefa.euro", "WC": "fifa.world",
+    "EC": "uefa.euro", "WC": "fifa.world", "KSA": "ksa.1",
 }
+
+# Competitions not covered by football-data.org's free plan: fixtures and scores come from ESPN.
+# Negative external IDs keep them in a separate ID space from football-data.org.
+ESPN_SCHEDULE_LEAGUES = {
+    "KSA": {
+        "slug": "ksa.1",
+        "id": -2488,
+        "name": "Saudi Pro League",
+        "country": "Saudi Arabia",
+        "logo": "https://a.espncdn.com/i/leaguelogos/soccer/500/2488.png",
+        "type": "LEAGUE",
+    },
+}
+
+_ESPN_STATUS_MAP = {
+    "STATUS_SCHEDULED": "TIMED",
+    "STATUS_FIRST_HALF": "IN_PLAY",
+    "STATUS_HALFTIME": "PAUSED",
+    "STATUS_SECOND_HALF": "IN_PLAY",
+    "STATUS_OVERTIME": "IN_PLAY",
+    "STATUS_EXTRA_TIME": "IN_PLAY",
+    "STATUS_PENALTY_SHOOTOUT": "IN_PLAY",
+    "STATUS_FULL_TIME": "FINISHED",
+    "STATUS_FINAL": "FINISHED",
+    "STATUS_FINAL_AET": "FINISHED",
+    "STATUS_FINAL_PEN": "FINISHED",
+    "STATUS_POSTPONED": "POSTPONED",
+    "STATUS_CANCELED": "CANCELLED",
+    "STATUS_CANCELLED": "CANCELLED",
+    "STATUS_SUSPENDED": "SUSPENDED",
+}
+
+
+def _espn_event_to_match(event: dict, meta: dict, code: str) -> tuple[dict, int] | None:
+    """Convert an ESPN scoreboard event into the match payload expected by sync.upsert_match."""
+    try:
+        eid = int(event.get("id"))
+    except (TypeError, ValueError):
+        return None
+    comp = (event.get("competitions") or [{}])[0] or {}
+    competitors = comp.get("competitors") or []
+    home_c = next((c for c in competitors if c.get("homeAway") == "home"), None)
+    away_c = next((c for c in competitors if c.get("homeAway") == "away"), None)
+    if not home_c or not away_c:
+        return None
+
+    def team_payload(c: dict) -> dict | None:
+        t = c.get("team") or {}
+        try:
+            tid = int(t.get("id"))
+        except (TypeError, ValueError):
+            return None
+        name = t.get("displayName") or t.get("name")
+        if not name:
+            return None
+        return {
+            "id": -tid,
+            "name": name,
+            "shortName": t.get("shortDisplayName") or name,
+            "tla": t.get("abbreviation"),
+            "crest": t.get("logo"),
+        }
+
+    home_team = team_payload(home_c)
+    away_team = team_payload(away_c)
+    kickoff = event.get("date") or comp.get("date")
+    if not home_team or not away_team or not kickoff:
+        return None
+
+    status_obj = comp.get("status") or event.get("status") or {}
+    stype = status_obj.get("type") or {}
+    state = stype.get("state")
+    raw_status = _ESPN_STATUS_MAP.get(stype.get("name") or "")
+    if raw_status is None:
+        raw_status = {"pre": "TIMED", "in": "IN_PLAY", "post": "FINISHED"}.get(state, "TIMED")
+
+    minute = None
+    if state == "in":
+        m = re.match(r"(\d+)", str(status_obj.get("displayClock") or ""))
+        if m:
+            minute = int(m.group(1))
+
+    score = None
+    if state in ("in", "post"):
+        hs = _int(home_c.get("score"))
+        as_ = _int(away_c.get("score"))
+        if hs is not None and as_ is not None:
+            score = {"fullTime": {"home": hs, "away": as_}}
+
+    season_year = (event.get("season") or {}).get("year")
+    season = ({"startDate": f"{int(season_year) - 1}-08-01", "endDate": f"{int(season_year)}-07-01"}
+              if isinstance(season_year, int) else None)
+    venue = (comp.get("venue") or {}).get("fullName")
+
+    return ({
+        "id": -eid,
+        "competition": {
+            "id": meta["id"],
+            "code": code,
+            "name": meta["name"],
+            "emblem": meta["logo"],
+            "type": meta["type"],
+        },
+        "area": {"name": meta["country"]},
+        "season": season,
+        "homeTeam": home_team,
+        "awayTeam": away_team,
+        "utcDate": kickoff,
+        "status": raw_status,
+        "minute": minute,
+        "score": score,
+        "venue": venue,
+    }, eid)
 
 
 # -- HTTP client -------------------------------------------------------------
@@ -729,6 +842,76 @@ class SupplementService:
                  bool(events), bool(lineups), bool(stats), match_id))
             conn.commit()
         return self._snapshot(conn, match_id) != before
+
+    # -- standalone league schedules (e.g. Saudi Pro League via ESPN) --------
+    def sync_schedule_window(self, days_back: int | None = None, days_ahead: int | None = None) -> int:
+        """Sync fixtures for ESPN-only leagues across the configured date window."""
+        if not self.enabled or time.monotonic() < self.paused_until:
+            return 0
+        back = self.config.sync_days_back if days_back is None else days_back
+        ahead = self.config.sync_days_ahead if days_ahead is None else days_ahead
+        today = datetime.now(timezone.utc).date()
+        days = [today + timedelta(days=offset) for offset in range(-back, ahead + 1)]
+        return self._sync_schedule_days(days)
+
+    def sync_schedule_today(self) -> int:
+        """Refresh today's (and yesterday's late) matches for ESPN-only leagues."""
+        if not self.enabled or time.monotonic() < self.paused_until:
+            return 0
+        today = datetime.now(timezone.utc).date()
+        return self._sync_schedule_days([today - timedelta(days=1), today], refresh=True)
+
+    def ensure_range(self, date_from: date, date_to: date) -> None:
+        """On-demand sync when a visitor opens a date range on the schedule page."""
+        if not self.enabled or time.monotonic() < self.paused_until:
+            return
+        total = min((date_to - date_from).days + 1, 14)
+        days = [date_from + timedelta(days=i) for i in range(max(0, total))
+                if self.cache.get(f"espn:sched:{(date_from + timedelta(days=i)).isoformat()}") is None]
+        if days:
+            self._sync_schedule_days(days)
+
+    def _sync_schedule_days(self, days: list[date], refresh: bool = False) -> int:
+        from .sync import upsert_match
+        now = utc_now()
+        changes = []
+        conn = connect(self.config.database_path)
+        try:
+            for code, meta in ESPN_SCHEDULE_LEAGUES.items():
+                slug = meta["slug"]
+                for day in days:
+                    try:
+                        if refresh:
+                            events = self.client.scoreboard(slug, day)
+                            self.cache.set(f"espn:sb:{slug}:{day.isoformat()}", events, 3600)
+                        else:
+                            events = self._events_for(slug, day)
+                    except ApiError as exc:
+                        self._fail(exc)
+                        return len(changes)
+                    self.cache.set(f"espn:sched:{day.isoformat()}", True, 600)
+                    with self.sync._write_lock:
+                        for event in events:
+                            converted = _espn_event_to_match(event, meta, code)
+                            if converted is None:
+                                continue
+                            payload, eid = converted
+                            mid, change = upsert_match(conn, payload, now)
+                            conn.execute(
+                                "UPDATE matches SET sup_event_id = ?, sup_status = 'linked' "
+                                "WHERE match_id = ? AND sup_event_id IS NULL",
+                                (eid, mid),
+                            )
+                            if change is not None:
+                                changes.append(change)
+                        conn.commit()
+        finally:
+            conn.close()
+        self.state.update(status="connected", last_success=utc_now(), last_error=None)
+        if changes:
+            self.sync.cache.invalidate_prefix("api:")
+            self.sync.publish_changes(changes)
+        return len(changes)
 
     @staticmethod
     def _snapshot(conn, match_id: int) -> tuple:
