@@ -59,16 +59,23 @@
 
   <dialog id="theme-dialog" class="dialog" aria-labelledby="theme-title">
     <form method="dialog">
-      <h2 id="theme-title">Theme</h2>
-      <p class="muted">Pick a colour combination. Saved on this device.</p>
-      <div class="theme-options" id="theme-options">
-        <button type="button" class="theme-option" data-theme-value="crimson-navy"><span class="swatch sw-crimson-navy"></span>Crimson &amp; navy</button>
-        <button type="button" class="theme-option" data-theme-value="scarlet-gold"><span class="swatch sw-scarlet-gold"></span>Scarlet &amp; gold</button>
-        <button type="button" class="theme-option" data-theme-value="emerald-silver"><span class="swatch sw-emerald-silver"></span>Emerald &amp; silver</button>
-        <button type="button" class="theme-option" data-theme-value="blue-bronze"><span class="swatch sw-blue-bronze"></span>Blue &amp; bronze</button>
-        <button type="button" class="theme-option" data-theme-value="yellow-black"><span class="swatch sw-yellow-black"></span>Yellow &amp; black</button>
+      <div class="dialog-scarf">
+        <div>
+          <h2 id="theme-title">Theme</h2>
+          <p class="dialog-sub">Pick a colour combination. Saved on this device.</p>
+        </div>
+        <button class="icon-btn dialog-close" value="close" aria-label="Close theme menu">&times;</button>
       </div>
-      <div class="dialog-actions"><button class="btn" value="close">Done</button></div>
+      <div class="dialog-body">
+        <div class="theme-options" id="theme-options">
+          <button type="button" class="theme-option" data-theme-value="crimson-navy"><span class="swatch sw-crimson-navy"></span><span class="theme-label">Crimson &amp; navy</span><span class="theme-badge">Active</span></button>
+          <button type="button" class="theme-option" data-theme-value="scarlet-gold"><span class="swatch sw-scarlet-gold"></span><span class="theme-label">Scarlet &amp; gold</span><span class="theme-badge">Active</span></button>
+          <button type="button" class="theme-option" data-theme-value="emerald-silver"><span class="swatch sw-emerald-silver"></span><span class="theme-label">Emerald &amp; silver</span><span class="theme-badge">Active</span></button>
+          <button type="button" class="theme-option" data-theme-value="blue-bronze"><span class="swatch sw-blue-bronze"></span><span class="theme-label">Blue &amp; bronze</span><span class="theme-badge">Active</span></button>
+          <button type="button" class="theme-option" data-theme-value="yellow-black"><span class="swatch sw-yellow-black"></span><span class="theme-label">Yellow &amp; black</span><span class="theme-badge">Active</span></button>
+        </div>
+        <div class="dialog-actions"><button class="btn btn-primary" value="close">Done</button></div>
+      </div>
     </form>
   </dialog>
 </body>
