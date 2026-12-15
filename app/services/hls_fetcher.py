@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import difflib
+import io
 import ipaddress
 import logging
 import re
@@ -23,6 +25,7 @@ _STOP_SUFFIXES = {"fc", "cf", "sc", "sfc", "afc", "ac", "bc", "fk", "sk"}
 _SESSION_TTL = 1800  # 30 minutes
 _INDEX_CACHE_TTL = 180  # 3 minutes
 _index_lock = threading.Lock()
+_fetch_lock = threading.Lock()
 _index_cache: dict = {"at": 0.0, "links": []}
 
 
@@ -186,8 +189,9 @@ def fetch_m3u8_headless(page_url: str, wait: int = 20) -> dict:
         profile=m3u8_fetcher.PROFILE_DIR,
     )
     sniffer = m3u8_fetcher.Sniffer()
-    with sync_playwright() as p:
-        outcome = m3u8_fetcher.run_session(p, args, sniffer, headless=True, solve_captcha=False)
+    with _fetch_lock, contextlib.redirect_stdout(io.StringIO()):
+        with sync_playwright() as p:
+            outcome = m3u8_fetcher.run_session(p, args, sniffer, headless=True, solve_captcha=False)
 
     if outcome == "captcha":
         return {"ok": False, "error": "The source page showed a CAPTCHA and cannot be fetched headlessly."}
