@@ -1,7 +1,7 @@
 // OPEN_MATCH (blueprint 4.1), overview (4.2), lineups (4.3), statistics (4.4)
 // and stream availability (5.1/5.2).
 import { api } from "../api.js";
-import { countdownText, crest, emptyState, fmtFull, html, relativeAgo, statusChip, statusLabel } from "../ui.js";
+import { countdownText, crest, emptyState, fmtDay, fmtFull, fmtTime, html, isToday, relativeAgo, statusLabel } from "../ui.js";
 import { applyStatWidths, commentary, highlights, lineups, sourceNote, statistics, timeline } from "./match-details.js";
 import { mountPlayer, streamPlaceholder } from "./player.js";
 
@@ -10,19 +10,54 @@ const DETAIL_TABS = new Set(["overview", "lineups", "statistics", "commentary"])
 
 function hasScore(m) { return m.score.home !== null && m.score.home !== undefined; }
 
+// The header is a half-and-half match scarf: home half in the first club colour,
+// away half in the second, the score sewn on in the middle as a patch.
 function header(m) {
-  const centre = hasScore(m) && m.status !== "SCHEDULED"
-    ? html`<div class="hero-score">${m.score.home}<span class="sep">-</span>${m.score.away}</div>`
-    : html`<div><div class="hero-score">vs</div>${m.status === "SCHEDULED" ? html`<div class="countdown" data-countdown="${m.kickoff}">${countdownText(m.kickoff)}</div>` : ""}</div>`;
-  const team = (t) => html`<div class="hero-team">${crest(t.logo, t.name, "crest crest-lg")}<span>${t.name}</span></div>`;
+  const live = m.status_group === "live";
+  let status, centre, sub = "";
+  if (live) {
+    status = html`<span class="live-dot"></span>${m.minute && m.status === "LIVE" ? `Live ${m.minute}'` : statusLabel(m.status)}`;
+  } else if (m.status === "COMPLETED") {
+    status = "Full time";
+  } else if (m.status === "SCHEDULED") {
+    status = isToday(m.kickoff) ? "Kick-off today" : `Kick-off ${fmtDay(m.kickoff)}`;
+  } else {
+    status = statusLabel(m.status);
+  }
+  if (hasScore(m) && m.status !== "SCHEDULED") {
+    centre = html`<span class="ms-score score">${m.score.home}<i>-</i>${m.score.away}</span>`;
+    if (m.score.pen_home !== null && m.score.pen_home !== undefined) sub = html`<span class="ms-sub">Penalties ${m.score.pen_home}-${m.score.pen_away}</span>`;
+    else if (m.status === "COMPLETED" && m.score.ht_home !== null && m.score.ht_home !== undefined) sub = html`<span class="ms-sub">Half-time ${m.score.ht_home}-${m.score.ht_away}</span>`;
+  } else if (m.status === "SCHEDULED") {
+    centre = html`<span class="ms-score ms-time">${fmtTime(m.kickoff)}</span>`;
+    sub = html`<span class="ms-sub" data-countdown="${m.kickoff}">${countdownText(m.kickoff)}</span>`;
+  } else {
+    centre = html`<span class="ms-score ms-time">v</span>`;
+  }
+  const half = (t, side) => html`
+    <div class="ms-half ms-${side}">
+      ${crest(t.logo, t.name, "crest crest-lg")}
+      <span class="ms-name">${t.name}</span>
+    </div>`;
   return html`
-    <section class="card match-hero ${m.status_group === "live" ? "is-live" : ""}" data-match-id="${m.id}">
-      <a class="comp-line" href="/competitions/${m.competition.id}" data-link>${crest(m.competition.logo, m.competition.name, "crest crest-sm")}${m.competition.name}${m.matchday ? ` · Matchday ${m.matchday}` : ""}</a>
-      <div class="match-hero-grid">${team(m.home)}${centre}${team(m.away)}</div>
-      <div>${statusChip(m)}</div>
-      ${m.score.pen_home !== null && m.score.pen_home !== undefined ? html`<p class="muted">Penalties ${m.score.pen_home}-${m.score.pen_away}</p>` : ""}
+    <section class="match-scarf ${live ? "is-live" : ""}" data-match-id="${m.id}" aria-label="${m.home.name} v ${m.away.name}">
+      <a class="ms-comp" href="/competitions/${m.competition.id}" data-link>
+        ${crest(m.competition.logo, m.competition.name, "crest crest-xs")}<span>${m.competition.name}${m.matchday ? ` · Matchday ${m.matchday}` : ""}</span>
+      </a>
+      <div class="ms-body">
+        ${half(m.home, "home")}
+        <div class="ms-patch">
+          <span class="ms-status">${status}</span>
+          ${centre}
+          ${sub}
+        </div>
+        ${half(m.away, "away")}
+      </div>
+      <div class="ms-fringe" aria-hidden="true"></div>
     </section>`;
 }
+
+const strip = (cls, title) => html`<header class="strip strip-sm ${cls}"><h2>${title}</h2></header>`;
 
 function overview(m, details) {
   const items = [
@@ -38,13 +73,13 @@ function overview(m, details) {
   return html`
     ${highlights(details)}
     <section class="section">
-      <div class="section-head"><h2>Timeline</h2></div>
+      ${strip("strip-a", "Timeline")}
       ${timeline(details, m)}
       ${details && details.available.events === true ? sourceNote(details) : ""}
     </section>
     <section class="section">
-      <div class="section-head"><h2>Match information</h2></div>
-      <dl class="info-grid">${items.map(([k, v]) => html`<div class="card info-item"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      ${strip("strip-b", "Match information")}
+      <dl class="info-list">${items.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
     </section>`;
 }
 
@@ -54,6 +89,7 @@ export default async function match(ctx) {
   let shell = null;        // page frame, built once so the player survives score updates
   let playerFor = null;    // status the player was mounted for
   let stopPlayer = null;
+  let enterPanel = false;  // animate the panel only when the visitor switches tab
   const unmountPlayer = () => { if (stopPlayer) stopPlayer(); stopPlayer = null; playerFor = null; };
   ctx.cleanups.push(unmountPlayer);
 
@@ -68,15 +104,19 @@ export default async function match(ctx) {
     if (!ctx.current()) return m;
     ctx.setTitle(`${m.home.short_name} v ${m.away.short_name}`);
     if (!shell || !ctx.main.contains(shell)) {
-      ctx.render(html`<div id="match-page"><div id="m-header"></div>
-        <div class="tabs" role="tablist">
-          ${TABS.map(([k, label]) => html`<button class="tab" role="tab" data-tab="${k}">${label}</button>`)}
+      ctx.render(html`<div id="match-page" class="intro"><div id="m-header"></div>
+        <div class="tabs match-tabs" role="tablist" aria-label="Match sections">
+          ${TABS.map(([k, label]) => html`<button type="button" class="tab" role="tab" data-tab="${k}">${label}</button>`)}
         </div><div id="m-panel" role="tabpanel"></div></div>`);
       shell = ctx.main.querySelector("#match-page");
+      // Entrance motion plays once; later score updates swap the header without replaying it.
+      const intro = setTimeout(() => shell.classList.remove("intro"), 2200);
+      ctx.cleanups.push(() => clearTimeout(intro));
       shell.querySelector(".tabs").addEventListener("click", (e) => {
         const b = e.target.closest("[data-tab]");
         if (!b || b.dataset.tab === tab) return;
         tab = b.dataset.tab;
+        enterPanel = true;
         history.replaceState(null, "", `${location.pathname}${tab === "overview" ? "" : `?tab=${tab}`}`);
         load();
       });
@@ -112,6 +152,12 @@ export default async function match(ctx) {
     const credit = tab !== "overview" && details && (tab !== "commentary" || details.commentary.length);
     panelEl.innerHTML = String(panel) + (credit ? String(sourceNote(details)) : "");
     applyStatWidths(panelEl);
+    if (enterPanel) {
+      enterPanel = false;
+      panelEl.classList.remove("panel-enter");
+      void panelEl.offsetWidth; // restart the entrance
+      panelEl.classList.add("panel-enter");
+    }
     return m;
   };
 

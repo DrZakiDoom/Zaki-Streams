@@ -17,7 +17,7 @@ export default async function fixtures(ctx) {
       }
       const d = await api("/api/matches", params);
       if (!d.matches.length) return emptyState("No fixtures found", "Try another date or clear the filters.");
-      return groupedByDay(d.matches, { countdown: !f.date });
+      return groupedByDay(d.matches);
     },
   });
   if (run) ctx.live(() => run(true), { fallbackMs: 60000 });

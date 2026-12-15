@@ -58,7 +58,7 @@ export function highlights(details) {
   const [main, ...more] = list;
   return html`
     <section class="section highlights">
-      <div class="section-head"><h2>Highlights</h2></div>
+      <header class="strip strip-sm strip-a"><h2>Highlights</h2></header>
       <div class="card hl-card">
         <div class="hl-frame">
           <button type="button" class="hl-play" data-video="${main.video_id}" aria-label="Play highlights: ${main.title}">

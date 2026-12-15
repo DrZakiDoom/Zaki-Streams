@@ -1,6 +1,6 @@
 // Shared filter bar for Fixtures and Results (blueprint 3.4, 3.5, Part 9 FILTER_MATCHES).
 import { api } from "../api.js";
-import { debounce, errorState, html, skeleton } from "../ui.js";
+import { debounce, errorState, html, pageScarf, skeleton } from "../ui.js";
 
 let competitionsCache = null;
 async function competitionOptions() {
@@ -18,8 +18,8 @@ export async function filterPage(ctx, { title, intro, dateLabel, fetchAndRender 
   const state = { date: q.get("date") || "", competition: q.get("competition") || "", team: q.get("team") || "" };
 
   ctx.render(html`
-    <div class="page-head"><div><h1>${title}</h1><p class="muted">${intro}</p></div></div>
-    <form class="filters card" id="filters" role="search">
+    ${pageScarf(title, intro)}
+    <form class="filters" id="filters" role="search" aria-label="Filter ${title.toLowerCase()}">
       <label class="field">${dateLabel}<input type="date" name="date" value="${state.date}"></label>
       <label class="field">Competition
         <select name="competition">

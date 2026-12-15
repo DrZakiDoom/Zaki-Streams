@@ -1,6 +1,6 @@
 // OPEN_COMPETITION (blueprint 7.2): overview, fixtures, results, standings, teams, top scorers.
 import { api } from "../api.js";
-import { crest, emptyState, errorState, groupedByDay, html, skeleton } from "../ui.js";
+import { crest, emptyState, errorState, groupedByDay, html, pageScarf, sectionStrip, skeleton } from "../ui.js";
 import { scorersView, standingsView } from "./tables.js";
 
 const TABS = [
@@ -19,19 +19,19 @@ async function overview(id) {
   return html`
     <div class="layout-2 layout-flush">
       <div>
-        ${live.matches.length ? html`<section class="section"><div class="section-head"><h2><span class="live-dot"></span>Live now</h2></div>${groupedByDay(live.matches)}</section>` : ""}
+        ${live.matches.length ? html`<section class="section">${sectionStrip("Live now", { lead: html`<span class="live-dot"></span>` })}${groupedByDay(live.matches)}</section>` : ""}
         <section class="section">
-          <div class="section-head"><h2>Coming up</h2><a href="?tab=fixtures" data-tab-link="fixtures">All fixtures</a></div>
-          ${upcoming.matches.length ? groupedByDay(upcoming.matches, { countdown: true }) : emptyState("No fixtures in the next 7 days")}
+          ${sectionStrip("Coming up", { cls: "strip-b", link: "?tab=fixtures", linkText: "All fixtures", attrs: 'data-tab-link="fixtures"' })}
+          ${upcoming.matches.length ? groupedByDay(upcoming.matches) : emptyState("No fixtures in the next 7 days")}
         </section>
         <section class="section">
-          <div class="section-head"><h2>Latest results</h2><a href="?tab=results" data-tab-link="results">All results</a></div>
+          ${sectionStrip("Latest results", { cls: "strip-c", link: "?tab=results", linkText: "All results", attrs: 'data-tab-link="results"' })}
           ${recent.matches.length ? groupedByDay(recent.matches) : emptyState("No results loaded yet")}
         </section>
       </div>
       <aside class="section">
-        <div class="card sidebar-table">
-          <div class="section-head"><h2>Table</h2>${table.groups.length ? html`<a href="?tab=standings" data-tab-link="standings">Full table</a>` : ""}</div>
+        <div class="sidebar-table">
+          ${sectionStrip("Table", table.groups.length ? { link: "?tab=standings", linkText: "Full table", attrs: 'data-tab-link="standings"' } : {})}
           ${table.groups.length === 1 ? standingsView(table, { limit: 8, note: false }) : standingsView(table, { limit: 4, note: false })}
         </div>
       </aside>
@@ -41,10 +41,10 @@ async function overview(id) {
 async function teams(id) {
   const d = await api(`/api/competitions/${id}/teams`);
   if (!d.teams.length) return emptyState("No teams loaded yet");
-  return html`<div class="comp-grid">${d.teams.map((t) => html`
-    <a class="card comp-card" href="/fixtures?team=${encodeURIComponent(t.name)}" data-link>
-      ${crest(t.logo, t.name)}<div><strong>${t.name}</strong><div class="muted">See fixtures</div></div>
-    </a>`)}</div>`;
+  return html`<ul class="patches patches-lg">${d.teams.map((t) => html`
+    <li><a class="patch" href="/fixtures?team=${encodeURIComponent(t.name)}" data-link>
+      ${crest(t.logo, t.name)}<span class="patch-text"><strong>${t.name}</strong><span class="muted">See fixtures</span></span>
+    </a></li>`)}</ul>`;
 }
 
 export default async function competition(ctx) {
@@ -60,13 +60,9 @@ export default async function competition(ctx) {
   let tab = TABS.some(([k]) => k === ctx.query.get("tab")) ? ctx.query.get("tab") : "overview";
 
   ctx.render(html`<div id="competition-page">
-    <section class="card match-hero">
-      ${crest(comp.logo, comp.name, "crest crest-lg")}
-      <h1>${comp.name}</h1>
-      <p class="muted">${comp.country || ""}${comp.season ? ` · Season ${comp.season}` : ""}</p>
-    </section>
-    <div class="tabs" role="tablist">
-      ${TABS.map(([k, label]) => html`<button class="tab" role="tab" data-tab="${k}" aria-selected="${k === tab}">${label}</button>`)}
+    ${pageScarf(comp.name, `${comp.country || ""}${comp.season ? ` · Season ${comp.season}` : ""}`, { side: crest(comp.logo, comp.name, "crest ps-crest") })}
+    <div class="tabs match-tabs" role="tablist" aria-label="Competition sections">
+      ${TABS.map(([k, label]) => html`<button type="button" class="tab" role="tab" data-tab="${k}" aria-selected="${k === tab}">${label}</button>`)}
     </div>
     <div id="tab-panel" role="tabpanel"></div></div>`);
   if (!ctx.current()) return;
@@ -84,7 +80,7 @@ export default async function competition(ctx) {
         content = await overview(id);
       } else if (key === "fixtures") {
         const d = await api("/api/matches", { competition: id, group: "upcoming", from: new Date().toISOString(), to: new Date(Date.now() + 14 * DAY).toISOString() });
-        content = d.matches.length ? groupedByDay(d.matches, { countdown: true }) : emptyState("No upcoming fixtures loaded");
+        content = d.matches.length ? groupedByDay(d.matches) : emptyState("No upcoming fixtures loaded");
       } else if (key === "results") {
         const d = await api("/api/matches", { competition: id, group: "results", order: "desc", limit: 50 });
         content = d.matches.length ? groupedByDay(d.matches) : emptyState("No results loaded yet");

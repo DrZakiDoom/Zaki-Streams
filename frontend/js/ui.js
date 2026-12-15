@@ -75,29 +75,11 @@ const STATUS_LABEL = {
 };
 export const statusLabel = (s) => STATUS_LABEL[s] || s;
 
-export function statusChip(m) {
-  if (m.status_group === "live") {
-    const label = m.minute && m.status === "LIVE" ? `${m.minute}'` : statusLabel(m.status);
-    return html`<span class="chip chip-live"><span class="live-dot"></span>${label}</span>`;
-  }
-  if (m.status === "COMPLETED") return html`<span class="chip chip-done">Full time</span>`;
-  if (["POSTPONED", "CANCELLED", "SUSPENDED"].includes(m.status)) return html`<span class="chip chip-warn">${statusLabel(m.status)}</span>`;
-  return html`<span class="chip">${statusLabel(m.status)}</span>`;
-}
-
 // ---------- components ----------
 export function crest(url, name, cls = "crest") {
   const initials = (name || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
   if (!url) return html`<span class="${cls} crest-fallback" aria-hidden="true">${initials}</span>`;
   return html`<img class="${cls}" src="${url}" alt="" loading="lazy" decoding="async" data-fallback="${initials}">`;
-}
-
-function team(t, side) {
-  const name = t.short_name || t.name;
-  const inner = side === "home"
-    ? html`<span class="team-name" title="${t.name}">${name}</span>${crest(t.logo, t.name)}`
-    : html`${crest(t.logo, t.name)}<span class="team-name" title="${t.name}">${name}</span>`;
-  return html`<div class="team ${side}">${inner}</div>`;
 }
 
 export function scoreText(m) {
@@ -106,64 +88,67 @@ export function scoreText(m) {
   return `${s.home} - ${s.away}`;
 }
 
-function centre(m, { countdown }) {
-  const st = scoreText(m);
-  if (m.status_group === "live" || m.status === "COMPLETED") {
-    const pens = m.score.pen_home !== null && m.score.pen_home !== undefined
-      ? html`<span class="sub">pens ${m.score.pen_home}-${m.score.pen_away}</span>` : "";
-    const ht = m.status === "COMPLETED" && m.score.ht_home !== null && m.score.ht_home !== undefined
-      ? html`<span class="sub">HT ${m.score.ht_home}-${m.score.ht_away}</span>` : "";
-    return html`<div class="score-box"><span class="score">${st ?? "-"}</span>${pens}${ht}</div>`;
+// ---------- match rows (one per match, grouped by competition) ----------
+const HOUR = 3600 * 1000;
+
+function rowWhen(m, inDay = false) {
+  if (m.status_group === "live") {
+    const label = m.minute && m.status === "LIVE" ? `${m.minute}'` : statusLabel(m.status);
+    return html`<span class="row-when is-live"><strong>${label}</strong></span>`;
   }
-  const cd = countdown && m.status === "SCHEDULED"
-    ? html`<span class="sub countdown" data-countdown="${m.kickoff}">${countdownText(m.kickoff)}</span>`
-    : html`<span class="sub">${isToday(m.kickoff) ? "Today" : fmtDay(m.kickoff)}</span>`;
-  return html`<div class="score-box"><span class="kickoff">${fmtTime(m.kickoff)}</span>${cd}</div>`;
+  if (m.status === "COMPLETED") {
+    const pens = m.score.pen_home !== null && m.score.pen_home !== undefined
+      ? html`<span class="sub">Pens ${m.score.pen_home}-${m.score.pen_away}</span>` : "";
+    return html`<span class="row-when"><strong>FT</strong>${pens}</span>`;
+  }
+  if (m.status !== "SCHEDULED") {
+    return html`<span class="row-when is-off"><strong>${statusLabel(m.status)}</strong></span>`;
+  }
+  const soon = new Date(m.kickoff).getTime() - Date.now() < 24 * HOUR;
+  const sub = soon
+    ? html`<span class="sub" data-countdown="${m.kickoff}">${countdownText(m.kickoff)}</span>`
+    : inDay ? "" : html`<span class="sub">${isToday(m.kickoff) ? "Today" : fmtDay(m.kickoff)}</span>`;
+  return html`<span class="row-when"><strong>${fmtTime(m.kickoff)}</strong>${sub}</span>`;
 }
 
-export function matchCard(m, opts = {}) {
-  const { showCompetition = true, countdown = false } = opts;
+export function matchRow(m, inDay = false) {
   const live = m.status_group === "live";
-  const watch = live && m.has_stream
-    ? html`<a class="btn btn-primary" href="/match/${m.id}?tab=stream" data-link>Watch</a>` : "";
+  const done = m.status === "COMPLETED";
+  const h = m.score.home, a = m.score.away;
+  const has = h !== null && h !== undefined;
+  const side = (t, goals, other) => {
+    const lost = done && has && goals < other;
+    return html`
+      <span class="row-team ${lost ? "lost" : ""}">${crest(t.logo, t.name, "crest crest-sm")}<span class="team-name" title="${t.name}">${t.short_name || t.name}</span></span>
+      <span class="row-goal ${lost ? "lost" : ""}">${has ? goals : ""}</span>`;
+  };
   return html`
-    <article class="match-card ${live ? "is-live" : ""}" data-match-id="${m.id}">
-      <div class="match-meta">
-        <span>${showCompetition ? m.competition.name : (m.matchday ? `Matchday ${m.matchday}` : "")}</span>
-        ${statusChip(m)}
-      </div>
-      ${team(m.home, "home")}
-      ${centre(m, { countdown })}
-      ${team(m.away, "away")}
-      <div class="match-actions">
-        ${watch}
-        <a class="btn" href="/match/${m.id}" data-link aria-label="Match details: ${m.home.name} v ${m.away.name}">Details</a>
-      </div>
-    </article>`;
+    <li class="row ${live ? "is-live" : ""}" data-match-id="${m.id}">
+      ${rowWhen(m, inDay)}
+      <span class="row-teams">${side(m.home, h, a)}${side(m.away, a, h)}</span>
+      ${live && m.has_stream ? html`<a class="row-watch" href="/match/${m.id}?tab=stream" data-link>Watch</a>` : ""}
+      <a class="row-link" href="/match/${m.id}" data-link aria-label="${m.home.name} v ${m.away.name}, match details"></a>
+    </li>`;
 }
 
-export function matchList(matches, opts) {
-  return html`<div class="match-list">${matches.map((m) => matchCard(m, opts))}</div>`;
-}
-
-export function groupedByCompetition(matches, opts = {}) {
+/** Matches grouped under a small competition label, one row each. */
+export function groupedByCompetition(matches, { inDay = false } = {}) {
   const groups = new Map();
   for (const m of matches) {
     if (!groups.has(m.competition.id)) groups.set(m.competition.id, { comp: m.competition, items: [] });
     groups.get(m.competition.id).items.push(m);
   }
   return html`${[...groups.values()].map(({ comp, items }) => html`
-    <section class="comp-group">
-      <div class="comp-group-head">
-        ${crest(comp.logo, comp.name, "crest crest-sm")}
-        <a href="/competitions/${comp.id}" data-link>${comp.name}</a>
-        ${comp.country ? html`<span class="muted">${comp.country}</span>` : ""}
-      </div>
-      ${matchList(items, { ...opts, showCompetition: false })}
-    </section>`)}`;
+    <div class="row-group">
+      <a class="row-group-head" href="/competitions/${comp.id}" data-link>${crest(comp.logo, comp.name, "crest crest-xs")}${comp.name}</a>
+      <ul class="rows">${items.map((m) => matchRow(m, inDay))}</ul>
+    </div>`)}`;
 }
 
-export function groupedByDay(matches, opts = {}) {
+export const matchList = (matches) => groupedByCompetition(matches);
+
+/** One scarf strip per day, then that day's matches by competition. */
+export function groupedByDay(matches) {
   const days = new Map();
   for (const m of matches) {
     const key = new Date(m.kickoff).toDateString();
@@ -171,10 +156,32 @@ export function groupedByDay(matches, opts = {}) {
     days.get(key).items.push(m);
   }
   return html`${[...days.values()].map(({ iso, items }) => html`
-    <section class="section">
-      <div class="section-head"><h2>${isToday(iso) ? "Today" : fmtDay(iso)}</h2></div>
-      ${groupedByCompetition(items, opts)}
+    <section class="day-block">
+      <h2 class="day-strip">${isToday(iso) ? "Today" : fmtDay(iso)}</h2>
+      ${groupedByCompetition(items, { inDay: true })}
     </section>`)}`;
+}
+
+/** Page banner in the scarf world: a knitted band with the page title, a fringe under it. */
+export function pageScarf(title, intro = "", { lead = "", side = "", cls = "" } = {}) {
+  return html`
+    <header class="page-scarf ${cls}">
+      <div class="ps-band">
+        <div class="container ps-inner">
+          <div class="ps-text">
+            <h1>${lead}${title}</h1>
+            ${intro ? html`<p>${intro}</p>` : ""}
+          </div>
+          ${side}
+        </div>
+      </div>
+      <div class="ps-fringe" aria-hidden="true"></div>
+    </header>`;
+}
+
+/** Section heading as a small knitted strip, optionally with a link on the right. */
+export function sectionStrip(title, { cls = "strip-a", link = "", linkText = "", lead = "", attrs = "" } = {}) {
+  return html`<header class="strip strip-sm ${cls}"><h2>${lead}${title}</h2>${link ? html`<a href="${link}" ${raw(attrs)}>${linkText}</a>` : ""}</header>`;
 }
 
 export function emptyState(title, text = "", extra = "") {

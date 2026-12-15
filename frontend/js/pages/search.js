@@ -1,11 +1,11 @@
 // SEARCH_WEBSITE (blueprint Part 9)
 import { api } from "../api.js";
-import { crest, debounce, emptyState, errorState, html, matchList } from "../ui.js";
+import { crest, debounce, emptyState, errorState, html, matchList, pageScarf } from "../ui.js";
 
 export default async function search(ctx) {
   const initial = ctx.query.get("q") || "";
   ctx.render(html`
-    <div class="page-head"><div><h1>Search</h1><p class="muted">Find matches, teams and competitions.</p></div></div>
+    ${pageScarf("Search", "Find matches, teams and competitions.")}
     <form role="search" id="search-form">
       <label class="visually-hidden" for="q">Search</label>
       <input class="search-input" id="q" type="search" name="q" placeholder="e.g. Arsenal, Serie A, Bayern" maxlength="60" autocomplete="off" value="${initial}">
