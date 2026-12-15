@@ -407,10 +407,12 @@ export async function mountPlayer(host, m) {
     if (!isRefresh && !stage.querySelector("video")) {
       show(placeholder(
         isAuto ? "Auto-fetching stream…" : "Fetching stream…",
-        isAuto ? "Searching 808fubo30.com for this match and extracting .m3u8 headlessly…" : "Loading stream page headlessly…",
+        isAuto
+          ? "Searching 808fubo30.com and extracting .m3u8… If a CAPTCHA window opens, solve it and it will close automatically."
+          : "Loading stream page… If a CAPTCHA window opens, solve it and it will close automatically.",
       ));
     }
-    setStatus(isRefresh ? "Refreshing .m3u8 link headlessly…" : (isAuto ? "Searching 808fubo30.com & fetching .m3u8 headlessly…" : "Fetching .m3u8 link headlessly (this may take 10–25s)…"));
+    setStatus(isRefresh ? "Refreshing .m3u8 link…" : (isAuto ? "Searching 808fubo30.com & fetching .m3u8 (solve CAPTCHA if a window opens)…" : "Fetching .m3u8 link (solve CAPTCHA if a window opens)…"));
     try {
       const res = await api(`/api/matches/${m.id}/fetch-m3u8`, {
         method: "POST",
